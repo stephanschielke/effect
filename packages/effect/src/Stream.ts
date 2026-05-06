@@ -10339,35 +10339,26 @@ export const mkString = <E, R>(self: Stream<string, E, R>): Effect.Effect<string
  * @category Destructors
  */
 export const mkUint8Array = <E, R>(self: Stream<Uint8Array, E, R>): Effect.Effect<Uint8Array, E, R> =>
-  Effect.map(
-    Channel.runFold(
-      self.channel,
-      (): {
-        bytes: number
-        readonly arrays: Array<Uint8Array>
-      } => ({
-        bytes: 0,
-        arrays: []
-      }),
-      (acc, chunk) => {
-        for (let i = 0; i < chunk.length; i++) {
-          acc.bytes += chunk[i].length
-          acc.arrays.push(chunk[i])
+  Effect.suspend(() => {
+    const arrays: Array<Uint8Array> = []
+    let bytes = 0
+    return runForEach(self, (chunk) =>
+      Effect.sync(() => {
+        arrays.push(chunk)
+        bytes += chunk.length
+      })
+    ).pipe(
+      Effect.map(() => {
+        const result = new Uint8Array(bytes)
+        let offset = 0
+        for (let i = 0; i < arrays.length; i++) {
+          result.set(arrays[i], offset)
+          offset += arrays[i].length
         }
-        return acc
-      }
-    ),
-    ({ arrays, bytes }) => {
-      const result = new Uint8Array(bytes)
-      let offset = 0
-      for (let i = 0; i < arrays.length; i++) {
-        const array = arrays[i]
-        result.set(array, offset)
-        offset += array.length
-      }
-      return result
-    }
-  )
+        return result
+      })
+    )
+  })
 
 /**
  * Converts the stream to a `ReadableStream` using the provided services.
